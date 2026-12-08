@@ -8,43 +8,75 @@
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Chewy&family=Nunito:wght@400;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 
     <!-- External CSS -->
     <link rel="stylesheet" href="styles.css">
 
-    <!-- External JavaScript (defer = runs after the HTML is loaded) -->
+    <!-- External JavaScript -->
     <script src="index.js" defer></script>
 </head>
 <body>
 
-    <!-- ===== Header ===== -->
-    <header class="site-header">
-        <h1 class="title">Maya Jungle</h1>
-        <p class="subtitle">Click an animal or press its key to hear it</p>
-
-        <!-- Background music controls -->
-        <div class="controls">
-            <button id="musicBtn" class="control-btn" type="button">🔇 Music off</button>
-            <button id="randomBtn" class="control-btn" type="button">🎲 Random animal</button>
+    <!-- ===== Top bar ===== -->
+    <nav class="top-bar">
+        <div class="logo">
+            <span class="logo-icon">🌴</span>
+            <span class="logo-text">Maya Jungle</span>
         </div>
+
+        <!-- music controls -->
+        <div class="music-box">
+            <button id="musicBtn" class="round-btn" type="button" title="Background music">▶</button>
+            <label for="volumeSlider" class="volume-label">Music</label>
+            <input type="range" id="volumeSlider" min="0" max="100" value="30">
+        </div>
+    </nav>
+
+    <!-- ===== Intro ===== -->
+    <header class="intro">
+        <h1>Who's making that noise?</h1>
+        <p>Tap an animal or press the letter on its tag &mdash; then record your own animal song!</p>
     </header>
 
-    <!-- ===== Main content ===== -->
-    <main>
-        <!-- Info panel: shows the last animal that was played -->
-        <section class="info-panel" id="infoPanel" aria-live="polite">
-            <p id="infoText">Welcome to the jungle! Pick an animal to start.</p>
-            <p class="counter">Sounds played: <span id="counter">0</span></p>
-        </section>
+    <main class="layout">
 
-        <!-- The animal cards are created by JavaScript (index.js) inside this grid -->
-        <section class="jungle-grid" id="jungleGrid"></section>
+        <!-- ===== Side panel: recorder + history ===== -->
+        <aside class="side-panel">
+
+            <!-- Recorder -->
+            <section class="panel-box recorder-box">
+                <h2>🎙️ Animal Recorder</h2>
+                <p id="recorderMessage">Press record, play some animals, then listen to your jungle song.</p>
+
+                <div class="rec-info">
+                    <span id="recDot" class="rec-dot"></span>
+                    <span>Sounds recorded: <strong id="recCount">0</strong></span>
+                </div>
+
+                <div class="rec-buttons">
+                    <button id="recordBtn" class="main-btn" type="button">⏺ Record</button>
+                    <button id="playRecBtn" class="ghost-btn" type="button" disabled>▶ Play song</button>
+                    <button id="clearRecBtn" class="ghost-btn" type="button" disabled>🗑 Clear</button>
+                </div>
+            </section>
+
+            <!-- Last sounds list -->
+            <section class="panel-box">
+                <h2>📜 Last sounds</h2>
+                <ol id="historyList" class="history-list">
+                    <li class="empty">Nothing yet...</li>
+                </ol>
+            </section>
+        </aside>
+
+        <!-- ===== Animals (created by JavaScript) ===== -->
+        <section class="animals" id="animalsContainer"></section>
+
     </main>
 
-    <!-- ===== Footer ===== -->
-    <footer class="site-footer">
-        <p>Keyboard: each card shows its key &nbsp;|&nbsp; Built by Maya Strikovsky</p>
+    <footer class="footer">
+        Made with 🧡 by Maya Strikovsky
     </footer>
 
 </body>

@@ -1,242 +1,334 @@
 /* =====================================================================
    Maya Jungle - index.js
-   All the functionality of the site: variables, functions and events.
+   Features:
+   1. Animal sounds - by mouse click or keyboard letter
+   2. Background music with play / pause button and volume slider
+   3. Animal Recorder - record the animals you play and play them back as a "song"
+   4. List of the last sounds that were played
    ===================================================================== */
 
 
-/* ---------- 1. Data: the list of animals ----------
-   Each animal is an object. Instead of writing 8 cards in the HTML,
-   we keep the data in one array and build the cards with a loop. */
-var animals = [
-    { name: "Cat",     key: "c", image: "images/cat.jpg",     sound: "sounds/cat.mp3",     emoji: "🐱", fact: "Cats sleep about 15 hours a day." },
-    { name: "Dolphin", key: "d", image: "images/dolphin.jpg", sound: "sounds/dolphin.mp3", emoji: "🐬", fact: "Dolphins call each other by unique whistles." },
-    { name: "Horse",   key: "h", image: "images/horse.jpg",   sound: "sounds/horse.mp3",   emoji: "🐴", fact: "Horses can sleep standing up." },
-    { name: "Owl",     key: "o", image: "images/owl.jpg",     sound: "sounds/owl.mp3",     emoji: "🦉", fact: "Owls can turn their heads 270 degrees." },
-    { name: "Rooster", key: "r", image: "images/rooster.jpg", sound: "sounds/rooster.mp3", emoji: "🐓", fact: "Roosters crow even before the sun comes up." },
-    { name: "Goat",    key: "g", image: "images/goat.jpg",    sound: "sounds/goat.mp3",    emoji: "🐐", fact: "Goats have rectangular pupils." },
-    { name: "Bee",     key: "b", image: "images/bee.jpg",     sound: "sounds/bee.mp3",     emoji: "🐝", fact: "A bee's wings beat about 200 times a second." },
-    { name: "Pig",     key: "p", image: "images/pig.jpg",     sound: "sounds/pig.mp3",     emoji: "🐷", fact: "Pigs are smarter than dogs." }
-];
+/* ===================== 1. Data ===================== */
+
+/* every animal is an object; the keys of the object are the keyboard letters */
+var animals = {
+    c: { name: "Cat",     emoji: "🐱" },
+    d: { name: "Dolphin", emoji: "🐬" },
+    h: { name: "Horse",   emoji: "🐴" },
+    o: { name: "Owl",     emoji: "🦉" },
+    r: { name: "Rooster", emoji: "🐓" },
+    g: { name: "Goat",    emoji: "🐐" },
+    b: { name: "Bee",     emoji: "🐝" },
+    p: { name: "Pig",     emoji: "🐷" }
+};
+
+var MAX_HISTORY = 5;     // how many items the "last sounds" list shows
 
 
-/* ---------- 2. Global variables ---------- */
-var grid = document.getElementById("jungleGrid");
-var infoText = document.getElementById("infoText");
-var counterElement = document.getElementById("counter");
+/* ===================== 2. Elements from the HTML ===================== */
+var animalsContainer = document.getElementById("animalsContainer");
 var musicBtn = document.getElementById("musicBtn");
-var randomBtn = document.getElementById("randomBtn");
+var volumeSlider = document.getElementById("volumeSlider");
+var historyList = document.getElementById("historyList");
 
-var soundsPlayed = 0;   // how many animal sounds were played
+var recorderMessage = document.getElementById("recorderMessage");
+var recCount = document.getElementById("recCount");
+var recDot = document.getElementById("recDot");
+var recordBtn = document.getElementById("recordBtn");
+var playRecBtn = document.getElementById("playRecBtn");
+var clearRecBtn = document.getElementById("clearRecBtn");
 
-// background music (loops forever, lower volume so the animals are heard)
-var backgroundMusic = new Audio("sounds/background.mp3");
-backgroundMusic.loop = true;
-backgroundMusic.volume = 0.3;
-var musicOn = false;
+
+/* ===================== 3. State variables ===================== */
+var soundHistory = [];           // names of the last animals that were played
+var isRecording = false;    // is the recorder on?
+var recordStart = 0;        // the time (ms) when the recording started
+var recording = [];         // the song: [{ key: "c", time: 0 }, { key: "o", time: 650 }, ...]
 
 
-/* ---------- 3. Build the animal cards ----------
-   A for loop runs over the animals array and creates a card for each one. */
-function createCards() {
-    for (var i = 0; i < animals.length; i++) {
-        var animal = animals[i];
+/* ===================== 4. Building the page ===================== */
 
-        // the card is a <button>, so it also works with the keyboard (Tab + Enter)
-        var card = document.createElement("button");
-        card.className = "animal-card " + animal.key;
-        card.type = "button";
-        card.setAttribute("data-key", animal.key);
+/* small helpers that build the file path from the animal's name */
+function imagePath(animal) {
+    return "images/" + animal.name.toLowerCase() + ".jpg";
+}
 
-        card.innerHTML =
-            '<span class="key-badge">' + animal.key.toUpperCase() + "</span>" +
-            '<img src="' + animal.image + '" alt="' + animal.name + '">' +
-            "<h2>" + animal.name + "</h2>";
+function soundPath(animal) {
+    return "sounds/" + animal.name.toLowerCase() + ".mp3";
+}
 
-        // if the image file is missing - show the emoji instead of a broken image
-        addImageFallback(card, animal);
+/* creates one round "bubble" for every animal (for...in loop over the object) */
+function buildAnimals() {
+    for (var key in animals) {
+        var animal = animals[key];
 
-        // click event: "this" is the card that was clicked
-        card.addEventListener("click", function () {
-            var key = this.getAttribute("data-key");
-            playAnimal(key);
+        var bubble = document.createElement("button");
+        bubble.type = "button";
+        bubble.className = "animal";
+        bubble.id = "animal-" + key;
+        bubble.setAttribute("data-key", key);
+
+        bubble.innerHTML =
+            '<div class="photo"><img src="' + imagePath(animal) + '" alt="' + animal.name + '"></div>' +
+            '<span class="name">' + animal.name + "</span>" +
+            '<span class="tag">' + key.toUpperCase() + "</span>";
+
+        showEmojiIfImageMissing(bubble, animal);
+
+        bubble.addEventListener("click", function () {
+            handleAnimal(this.getAttribute("data-key"));
         });
 
-        grid.appendChild(card);
+        animalsContainer.appendChild(bubble);
     }
 }
 
-/* replaces a broken image with a big emoji */
-function addImageFallback(card, animal) {
-    var img = card.querySelector("img");
+/* if an image file is missing, the emoji is shown instead of a broken image */
+function showEmojiIfImageMissing(bubble, animal) {
+    var img = bubble.querySelector("img");
     img.addEventListener("error", function () {
-        var fallback = document.createElement("div");
-        fallback.className = "emoji-fallback";
-        fallback.innerHTML = animal.emoji;
-        img.replaceWith(fallback);
+        img.parentElement.innerHTML = animal.emoji;
     });
 }
 
 
-/* ---------- 4. Find an animal by its key ----------
-   Returns the animal object, or null if no animal uses this key. */
-function findAnimal(key) {
-    for (var i = 0; i < animals.length; i++) {
-        if (animals[i].key === key) {
-            return animals[i];
-        }
+/* ===================== 5. Main logic ===================== */
+
+/* called on every click / key press */
+function handleAnimal(key) {
+    if (!(key in animals)) {
+        return;   // not one of our letters
     }
-    return null;
+
+    playAnimal(key);
+
+    if (isRecording) {
+        saveNote(key);
+    }
+
+    playMusic();   // the first interaction also starts the music (see section 7)
 }
 
-
-/* ---------- 5. Play an animal (sound + animation + info) ---------- */
+/* plays the sound, highlights the bubble and adds it to the history list */
 function playAnimal(key) {
-    var animal = findAnimal(key);
-
-    if (animal === null) {
-        // a key that doesn't belong to any animal
-        infoText.innerHTML = 'No animal uses the key "' + key.toUpperCase() + '". Try one of the keys on the cards!';
-        return;
-    }
-
-    makeSound(animal);
-    cardAnimation(animal.key);
-    updateInfo(animal);
-    startMusic();   // first interaction also starts the background music (if the browser blocked it)
+    playSound(key);
+    highlight(key, "playing", 400);
+    addToHistory(animals[key]);
 }
 
-/* plays the animal's sound file */
-function makeSound(animal) {
-    var audio = new Audio(animal.sound);   // Audio object, created with the Audio constructor
+function playSound(key) {
+    var audio = new Audio(soundPath(animals[key]));
     audio.play().catch(function () {
-        console.log("Sound file not found: " + animal.sound);
+        console.log("Sound file is missing: " + soundPath(animals[key]));
     });
 }
 
-/* updates the info panel and the counter */
-function updateInfo(animal) {
-    soundsPlayed++;
-    counterElement.innerHTML = soundsPlayed;
-    infoText.innerHTML = animal.emoji + " <strong>" + animal.name + "</strong> - " + animal.fact;
-}
-
-
-/* ---------- 6. Card animation ---------- */
-function cardAnimation(key) {
-    var activeCard = document.querySelector("." + key);
-
-    // (a) like in class: add a CSS class and remove it after a short delay
-    activeCard.classList.add("pressed");
+/* adds a CSS class to a bubble and removes it after "time" milliseconds */
+function highlight(key, className, time) {
+    var bubble = document.getElementById("animal-" + key);
+    bubble.classList.add(className);
     setTimeout(function () {
-        activeCard.classList.remove("pressed");
-    }, 200);
-
-    /* ********************************************************************
-       ELEMENT NOT LEARNED IN CLASS:  element.animate()  (Web Animations API)
-       ------------------------------------------------------------------
-       animate() runs an animation directly from JavaScript, without
-       writing @keyframes in the CSS file.
-       It receives two arguments:
-         1. keyframes - an array of styles the element moves through
-                        (here: rotate left, right and back = a "shake")
-         2. options   - how long the animation takes (duration in ms),
-                        the speed curve (easing) and more.
-       ******************************************************************** */
-    activeCard.animate(
-        [
-            { transform: "rotate(0deg)" },
-            { transform: "rotate(-6deg)" },
-            { transform: "rotate(6deg)" },
-            { transform: "rotate(-3deg)" },
-            { transform: "rotate(0deg)" }
-        ],
-        {
-            duration: 400,
-            easing: "ease-in-out"
-        }
-    );
+        bubble.classList.remove(className);
+    }, time);
 }
 
 
-/* ---------- 7. Keyboard events ----------
-   The listener is on the whole document, so a key press works anywhere on the page. */
-document.addEventListener("keydown", function (event) {
-    // ignore held-down keys (auto repeat)
-    if (event.repeat) {
-        return;
+/* ===================== 6. History list ===================== */
+function addToHistory(animal) {
+    soundHistory.unshift(animal.emoji + " " + animal.name);   // add to the beginning
+
+    if (soundHistory.length > MAX_HISTORY) {
+        soundHistory.pop();                                    // remove the oldest
     }
 
-    var key;
-    // event.code works even when the keyboard is in Hebrew ("KeyL" = the L key)
-    if (event.code && event.code.indexOf("Key") === 0) {
-        key = event.code.charAt(3).toLowerCase();
-    } else {
-        key = event.key.toLowerCase();
+    // rebuild the <ol> list
+    historyList.innerHTML = "";
+    for (var i = 0; i < soundHistory.length; i++) {
+        var item = document.createElement("li");
+        item.innerHTML = soundHistory[i];
+        historyList.appendChild(item);
     }
+}
 
-    // only letters are checked - other keys (Tab, Enter, arrows...) are ignored
-    if (key.length === 1 && key >= "a" && key <= "z") {
-        playAnimal(key);
+
+/* ===================== 7. Background music ===================== */
+var music = new Audio("sounds/background.mp3");
+music.loop = true;
+music.volume = volumeSlider.value / 100;
+
+function playMusic() {
+    if (!music.paused) {
+        return;   // already playing
     }
-});
-
-
-/* ---------- 8. Background music ---------- */
-
-/* tries to start the music.
-   Browsers block sound before the user interacts with the page,
-   so if play() fails we wait for the first click / key press. */
-function startMusic() {
-    if (musicOn) {
-        return;
-    }
-    backgroundMusic.play()
+    music.play()
         .then(function () {
-            musicOn = true;
-            updateMusicButton();
+            musicBtn.innerHTML = "❚❚";
         })
         .catch(function () {
-            // blocked by the browser - will start on the first interaction
-            console.log("Autoplay blocked - music will start after the first click.");
+            // browsers block sound until the user clicks the page - it will start on the first click
+            console.log("Music is waiting for the first click.");
         });
 }
 
-function stopMusic() {
-    backgroundMusic.pause();
-    musicOn = false;
-    updateMusicButton();
+function pauseMusic() {
+    music.pause();
+    musicBtn.innerHTML = "▶";
 }
 
-function updateMusicButton() {
-    if (musicOn) {
-        musicBtn.innerHTML = "🔊 Music on";
+musicBtn.addEventListener("click", function (event) {
+    event.stopPropagation();   // don't let the "first click" listener start it again
+    if (music.paused) {
+        playMusic();
     } else {
-        musicBtn.innerHTML = "🔇 Music off";
-    }
-}
-
-// music button: turns the music on / off
-musicBtn.addEventListener("click", function () {
-    if (musicOn) {
-        stopMusic();
-    } else {
-        startMusic();
+        pauseMusic();
     }
 });
 
-
-/* ---------- 9. Random animal button ---------- */
-randomBtn.addEventListener("click", function () {
-    var randomIndex = Math.floor(Math.random() * animals.length);
-    playAnimal(animals[randomIndex].key);
+/* the "input" event fires every time the slider moves */
+volumeSlider.addEventListener("input", function () {
+    music.volume = this.value / 100;
 });
 
 
-/* ---------- 10. Start ---------- */
-createCards();
+/* ===================== 8. Animal Recorder ===================== */
 
-// when the page finishes loading - try to play the background music
-window.addEventListener("load", startMusic);
+function startRecording() {
+    isRecording = true;
+    recording = [];
+    recordStart = Date.now();          // Date.now() = the current time in milliseconds
+    recDot.classList.add("on");
+    recordBtn.innerHTML = "⏹ Stop";
+    playRecBtn.disabled = true;
+    recorderMessage.innerHTML = "Recording... play some animals!";
+    updateCount();
+}
 
-// if the browser blocked it, start it on the first click anywhere on the page
-document.addEventListener("click", startMusic, { once: true });
+function stopRecording() {
+    isRecording = false;
+    recDot.classList.remove("on");
+    recordBtn.innerHTML = "⏺ Record";
+
+    if (recording.length === 0) {
+        recorderMessage.innerHTML = "Nothing was recorded. Try again!";
+    } else {
+        recorderMessage.innerHTML = "Done! Press play to hear your song.";
+        saveRecording();
+    }
+    updateButtons();
+}
+
+/* saves one animal + the time that passed since the recording started */
+function saveNote(key) {
+    recording.push({
+        key: key,
+        time: Date.now() - recordStart
+    });
+    updateCount();
+}
+
+/* plays the whole song: every animal is scheduled at its own time with setTimeout */
+function playRecording() {
+    if (recording.length === 0) {
+        return;
+    }
+    recorderMessage.innerHTML = "🎶 Playing your song...";
+
+    for (var i = 0; i < recording.length; i++) {
+        scheduleNote(recording[i]);
+    }
+
+    // when the last animal is played - show a message
+    var lastTime = recording[recording.length - 1].time;
+    setTimeout(function () {
+        recorderMessage.innerHTML = "That was your song! Record a new one or play it again.";
+    }, lastTime + 800);
+}
+
+/* a separate function, so every setTimeout gets its own note */
+function scheduleNote(note) {
+    setTimeout(function () {
+        playAnimal(note.key);
+    }, note.time);
+}
+
+function clearRecording() {
+    recording = [];
+    localStorage.removeItem("mayaJungleSong");
+    updateCount();
+    updateButtons();
+    recorderMessage.innerHTML = "Recording deleted.";
+}
+
+function updateCount() {
+    recCount.innerHTML = recording.length;
+}
+
+/* the play / clear buttons work only when there is a recording */
+function updateButtons() {
+    var empty = (recording.length === 0);
+    playRecBtn.disabled = empty;
+    clearRecBtn.disabled = empty;
+}
+
+recordBtn.addEventListener("click", function () {
+    if (isRecording) {
+        stopRecording();
+    } else {
+        startRecording();
+    }
+});
+
+playRecBtn.addEventListener("click", playRecording);
+clearRecBtn.addEventListener("click", clearRecording);
+
+
+/* *********************************************************************
+   ELEMENT NOT LEARNED IN CLASS:  localStorage  (+ JSON)
+   ---------------------------------------------------------------------
+   localStorage lets the website save data inside the user's browser.
+   The data stays there even after the page is closed or refreshed.
+   - localStorage.setItem(name, value)  -> saves a value
+   - localStorage.getItem(name)         -> reads it back (null if missing)
+   - localStorage.removeItem(name)      -> deletes it
+   localStorage can save only text, so the recording (an array of
+   objects) is turned into text with JSON.stringify, and back into an
+   array with JSON.parse.
+   Here it is used so the user's song is still there after a refresh.
+   ********************************************************************* */
+function saveRecording() {
+    localStorage.setItem("mayaJungleSong", JSON.stringify(recording));
+}
+
+function loadRecording() {
+    var saved = localStorage.getItem("mayaJungleSong");
+    if (saved !== null) {
+        recording = JSON.parse(saved);
+        recorderMessage.innerHTML = "Your last song was saved. Press play to hear it!";
+    }
+    updateCount();
+    updateButtons();
+}
+
+
+/* ===================== 9. Keyboard ===================== */
+document.addEventListener("keydown", function (event) {
+    if (event.repeat) {
+        return;   // ignore a key that is held down
+    }
+
+    // event.code ("KeyC") works even when the keyboard is set to Hebrew
+    var key = "";
+    if (event.code.indexOf("Key") === 0) {
+        key = event.code.charAt(3).toLowerCase();
+    }
+
+    handleAnimal(key);
+});
+
+
+/* ===================== 10. Start ===================== */
+buildAnimals();
+loadRecording();
+
+window.addEventListener("load", playMusic);                    // try to play when the page loads
+document.addEventListener("click", playMusic, { once: true }); // or on the first click
